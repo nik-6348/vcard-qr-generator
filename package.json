@@ -1,10 +1,9 @@
 {
   "name": "vcard-qr-generator",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "vCard 3.0 QR code generator with photo avatar support",
   "scripts": {
-    "start": "node server.js",
+    "dev": "node scripts/dev-server.js",
     "test": "node --test test.js"
   },
   "keywords": [],

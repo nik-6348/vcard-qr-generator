@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const QRCode = require('qrcode');
 const { buildVCard, escapeVCardValue, normalizeWebsite, stripDataUrlPrefix } = require('./vcard');
-const { server, embedCenterAvatarInSvg } = require('./server');
+const { server, embedCenterAvatarInSvg } = require('./scripts/dev-server');
 const apiQrHandler = require('./api/qr');
 
 test('escapeVCardValue escapes backslashes, semicolons, commas, and newlines', () => {

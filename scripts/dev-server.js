@@ -1,11 +1,11 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { embedCenterAvatarInSvg, generateQrResponse } = require('./qr-service');
+const { embedCenterAvatarInSvg, generateQrResponse } = require('../qr-service');
 
 const PORT = Number(process.env.PORT || 3456);
 const HOST = process.env.HOST || '127.0.0.1';
-const PUBLIC_DIR = path.join(__dirname, 'public');
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 let latestVcf = '';
 

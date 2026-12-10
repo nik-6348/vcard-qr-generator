@@ -10,7 +10,7 @@ Generate scannable Contact QR codes (vCard 3.0) with Company Name, Website, Emai
 ## Run Locally
 ```bash
 npm install
-npm start
+npm run dev
 # Open http://127.0.0.1:3456
 ```
 
