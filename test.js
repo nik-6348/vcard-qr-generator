@@ -1,9 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const QRCode = require('qrcode');
 const { buildVCard, escapeVCardValue, normalizeWebsite, stripDataUrlPrefix } = require('./vcard');
-const { server, embedCenterAvatarInSvg } = require('./scripts/dev-server');
+const { embedCenterAvatarInSvg } = require('./qr-service');
+const { createVcfStore, sanitizeSlug, parseVCardSummary, getStorageMode } = require('./vcf-store');
+const server = require('./server');
 const apiQrHandler = require('./api/qr');
 
 test('escapeVCardValue escapes backslashes, semicolons, commas, and newlines', () => {
@@ -83,69 +88,196 @@ test('embedCenterAvatarInSvg injects clipPath and image element into SVG', async
   assert.ok(decorated.includes('<circle'));
 });
 
-test('POST /api/qr supports hosted mode, center avatar ECC H upgrade, and GET /contact.vcf', async () => {
+test('sanitizeSlug and parseVCardSummary normalize slugs and extract fields', () => {
+  assert.equal(sanitizeSlug('Kuldeep Sharma.vcf'), 'kuldeep-sharma');
+  assert.equal(sanitizeSlug('', 'Acme Studio'), 'acme-studio');
+
+  const vcf = buildVCard({
+    firstName: 'Kuldeep',
+    company: 'Acme Studio',
+    email: 'hi@acme.com',
+    phone: '+919876543210',
+    website: 'acme.com',
+    photoBase64: 'data:image/jpeg;base64,AAAA',
+  });
+  const summary = parseVCardSummary(vcf);
+  assert.equal(summary.name, 'Kuldeep');
+  assert.equal(summary.company, 'Acme Studio');
+  assert.equal(summary.email, 'hi@acme.com');
+  assert.equal(summary.phone, '+919876543210');
+  assert.equal(summary.website, 'https://acme.com');
+  assert.equal(summary.hasPhoto, true);
+});
+
+test('vcf-store local mode supports save, list, get, and delete', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vcf-store-test-'));
+  try {
+    const store = createVcfStore({ env: {}, localDir: tmpDir });
+    assert.equal(store.mode, 'local');
+
+    const vcfContent = buildVCard({
+      firstName: 'Kuldeep',
+      company: 'Acme Studio',
+      email: 'hi@acme.com',
+      photoBase64: 'data:image/jpeg;base64,AAAA',
+    });
+
+    const saved = await store.saveVcf({ slug: 'kuldeep', vcfContent });
+    assert.equal(saved.slug, 'kuldeep');
+    assert.equal(saved.pathname, '/c/kuldeep.vcf');
+    assert.equal(saved.hasPhoto, true);
+
+    const listed = await store.listVcfs();
+    assert.equal(listed.configured, true);
+    assert.equal(listed.items.length, 1);
+    assert.equal(listed.items[0].slug, 'kuldeep');
+
+    const fetched = await store.getVcf('kuldeep');
+    assert.match(fetched.content, /ORG:Acme Studio/);
+
+    const deleted = await store.deleteVcf('kuldeep');
+    assert.equal(deleted.ok, true);
+    assert.equal((await store.listVcfs()).items.length, 0);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('vcf-store blob mode and unconfigured Vercel mode behave properly', async () => {
+  assert.equal(getStorageMode({ VERCEL: '1' }), 'unconfigured');
+  assert.equal(getStorageMode({ VERCEL: '1', BLOB_READ_WRITE_TOKEN: 'tok' }), 'blob');
+
+  const unconfigured = createVcfStore({ env: { VERCEL: '1' } });
+  const unconfList = await unconfigured.listVcfs();
+  assert.equal(unconfList.configured, false);
+  await assert.rejects(() => unconfigured.saveVcf({ slug: 'x', vcfContent: 'BEGIN:VCARD' }), {
+    code: 'STORAGE_NOT_CONFIGURED',
+  });
+
+  const memoryBlobs = new Map();
+  const mockBlobClient = {
+    async put(pathname, content) {
+      const url = `https://blob.test/${pathname}`;
+      memoryBlobs.set(pathname, { pathname, url, size: content.length, uploadedAt: new Date().toISOString(), content });
+      return { url, pathname };
+    },
+    async list() {
+      return { blobs: Array.from(memoryBlobs.values()) };
+    },
+    async head(pathname) {
+      const b = memoryBlobs.get(pathname);
+      if (!b) throw new Error('Not found');
+      return b;
+    },
+    async del(pathname) {
+      memoryBlobs.delete(pathname);
+    },
+  };
+  const mockFetch = async (url) => {
+    const found = Array.from(memoryBlobs.values()).find((b) => b.url === url);
+    if (!found) return { ok: false, status: 404, async text() { return ''; } };
+    return { ok: true, status: 200, async text() { return found.content; } };
+  };
+
+  const blobStore = createVcfStore({
+    env: { VERCEL: '1', BLOB_READ_WRITE_TOKEN: 'tok' },
+    blobClient: mockBlobClient,
+    fetchImpl: mockFetch,
+  });
+
+  const vcfContent = buildVCard({ firstName: 'Asha', company: 'Beta Corp', photoBase64: 'data:image/jpeg;base64,AAAA' });
+  const saved = await blobStore.saveVcf({ slug: 'asha', vcfContent });
+  assert.equal(saved.storageMode, 'blob');
+  assert.equal(saved.pathname, '/c/asha.vcf');
+
+  const listRes = await blobStore.listVcfs();
+  assert.equal(listRes.items.length, 1);
+  assert.equal(listRes.items[0].name, 'Asha');
+  assert.equal(listRes.items[0].hasPhoto, true);
+
+  const got = await blobStore.getVcf('asha');
+  assert.match(got.content, /ORG:Beta Corp/);
+
+  await blobStore.deleteVcf('asha');
+  assert.equal((await blobStore.listVcfs()).items.length, 0);
+});
+
+test('server handles /, /api/qr, /api/vcfs save/list/delete, and /c/:slug.vcf', async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
+  const testSlug = `test-contact-${Date.now()}`;
 
-  try {
-    const qrRes = await new Promise((resolve, reject) => {
+  const requestJson = (method, reqPath, payload) =>
+    new Promise((resolve, reject) => {
       const req = http.request(
         {
           hostname: '127.0.0.1',
           port,
-          path: '/api/qr',
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          path: reqPath,
+          method,
+          headers: payload ? { 'Content-Type': 'application/json' } : {},
         },
         (res) => {
           let body = '';
           res.on('data', (c) => (body += c));
-          res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(body) }));
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
         }
       );
       req.on('error', reject);
-      req.write(
-        JSON.stringify({
-          mode: 'hosted',
-          hostedUrl: 'acme.com/kuldeep.vcf',
-          contact: {
-            firstName: 'Kuldeep',
-            company: 'Acme Studio',
-            email: 'hi@acme.com',
-            website: 'acme.com',
-            photoBase64: 'data:image/jpeg;base64,AAAA',
-          },
-          options: {
-            errorCorrectionLevel: 'M',
-            showCenterAvatar: true,
-            avatarShape: 'rounded',
-          },
-        })
-      );
+      if (payload) req.write(JSON.stringify(payload));
       req.end();
     });
 
-    assert.equal(qrRes.status, 200);
-    assert.equal(qrRes.json.mode, 'hosted');
-    assert.equal(qrRes.json.qrPayload, 'https://acme.com/kuldeep.vcf');
-    assert.equal(qrRes.json.errorCorrectionLevel, 'H');
-    assert.equal(qrRes.json.hasPhoto, true);
-    assert.ok(qrRes.json.svg.includes('<image href="data:image/jpeg;base64,AAAA"'));
-    assert.match(qrRes.json.vcard, /PHOTO;ENCODING=b;TYPE=JPEG:AAAA/);
+  try {
+    const home = await requestJson('GET', '/');
+    assert.equal(home.status, 200);
+    assert.ok(home.body.includes('Contact vCard QR Code Generator'));
 
-    const vcfRes = await new Promise((resolve, reject) => {
-      http
-        .get(`http://127.0.0.1:${port}/contact.vcf`, (res) => {
-          let body = '';
-          res.on('data', (c) => (body += c));
-          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
-        })
-        .on('error', reject);
+    const qrRes = await requestJson('POST', '/api/qr', {
+      mode: 'hosted',
+      hostedUrl: `127.0.0.1:${port}/c/${testSlug}.vcf`,
+      contact: {
+        firstName: 'Kuldeep',
+        company: 'Acme Studio',
+        email: 'hi@acme.com',
+        website: 'acme.com',
+        photoBase64: 'data:image/jpeg;base64,AAAA',
+      },
+      options: { errorCorrectionLevel: 'M', showCenterAvatar: true, avatarShape: 'rounded' },
     });
+    assert.equal(qrRes.status, 200);
+    const qrJson = JSON.parse(qrRes.body);
+    assert.equal(qrJson.errorCorrectionLevel, 'H');
+    assert.ok(qrJson.svg.includes('<image href="data:image/jpeg;base64,AAAA"'));
 
+    const saveRes = await requestJson('POST', '/api/vcfs', {
+      slug: testSlug,
+      contact: {
+        firstName: 'Kuldeep',
+        company: 'Acme Studio',
+        email: 'hi@acme.com',
+        photoBase64: 'data:image/jpeg;base64,AAAA',
+      },
+    });
+    assert.equal(saveRes.status, 201);
+    const saved = JSON.parse(saveRes.body);
+    assert.equal(saved.pathname, `/c/${testSlug}.vcf`);
+
+    const listRes = await requestJson('GET', '/api/vcfs');
+    assert.equal(listRes.status, 200);
+    const listed = JSON.parse(listRes.body);
+    assert.ok(listed.items.some((i) => i.slug === testSlug));
+
+    const vcfRes = await requestJson('GET', `/c/${testSlug}.vcf`);
     assert.equal(vcfRes.status, 200);
     assert.match(vcfRes.headers['content-type'], /text\/vcard/);
     assert.match(vcfRes.body, /PHOTO;ENCODING=b;TYPE=JPEG:AAAA/);
+
+    const delRes = await requestJson('DELETE', `/api/vcfs?slug=${testSlug}`);
+    assert.equal(delRes.status, 200);
+
+    const afterDel = await requestJson('GET', `/c/${testSlug}.vcf`);
+    assert.equal(afterDel.status, 404);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -189,4 +321,3 @@ test('Vercel api/qr handler handles POST JSON body and rejects GET', async () =>
   assert.ok(parsed.svg.includes('<svg'));
   assert.match(parsed.vcard, /ORG:Acme Studio/);
 });
-

@@ -14,6 +14,8 @@
       --accent: #2563eb;
       --accent-hover: #1d4ed8;
       --soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
     }
     * { box-sizing: border-box; }
     body {
@@ -26,7 +28,7 @@
     .container {
       max-width: 1120px;
       margin: 0 auto;
-      padding: 28px 20px 48px;
+      padding: 28px 20px 56px;
     }
     header { margin-bottom: 24px; }
     header h1 {
@@ -41,7 +43,7 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: 1.28fr 0.92fr;
+      grid-template-columns: 1.25fr 0.95fr;
       gap: 24px;
       align-items: start;
     }
@@ -54,6 +56,9 @@
       border-radius: 14px;
       padding: 22px;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    .saved-panel {
+      margin-top: 24px;
     }
     .section-title {
       font-size: 0.8rem;
@@ -128,10 +133,7 @@
       object-fit: cover;
       display: block;
     }
-    .avatar-controls {
-      flex: 1;
-      min-width: 0;
-    }
+    .avatar-controls { flex: 1; min-width: 0; }
     .avatar-actions {
       display: flex;
       flex-wrap: wrap;
@@ -234,7 +236,7 @@
     .hint {
       font-size: 0.84rem;
       color: var(--muted);
-      margin: 0 0 16px;
+      margin: 0 0 14px;
     }
     .actions {
       display: flex;
@@ -243,7 +245,7 @@
       justify-content: center;
       width: 100%;
     }
-    button, .file-btn {
+    button, .file-btn, .link-btn {
       border: 1px solid var(--border);
       background: #fff;
       color: var(--text);
@@ -256,6 +258,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      text-decoration: none;
       transition: background 0.15s, border-color 0.15s;
     }
     button.primary {
@@ -264,7 +267,20 @@
       color: #fff;
     }
     button.primary:hover { background: var(--accent-hover); }
-    button:hover, .file-btn:hover { background: #f1f5f9; }
+    button.success {
+      background: #059669;
+      border-color: #059669;
+      color: #fff;
+    }
+    button.success:hover { background: #047857; }
+    button.danger {
+      color: var(--danger);
+      border-color: #fecaca;
+      background: var(--danger-soft);
+    }
+    button.danger:hover { background: #fee2e2; }
+    button:hover, .file-btn:hover, .link-btn:hover { background: #f1f5f9; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
     .badge {
       display: inline-block;
       background: var(--soft);
@@ -275,6 +291,22 @@
       border-radius: 999px;
       margin-bottom: 12px;
     }
+    .host-box {
+      width: 100%;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      text-align: left;
+    }
+    .host-inline {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .host-inline input {
+      flex: 1;
+      min-width: 0;
+    }
     .info-banner {
       width: 100%;
       text-align: left;
@@ -284,8 +316,72 @@
       font-size: 0.8rem;
       padding: 9px 11px;
       border-radius: 8px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       display: none;
+    }
+    .warn-banner {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      font-size: 0.84rem;
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .saved-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .saved-header h2 {
+      margin: 0;
+      font-size: 1.1rem;
+    }
+    .saved-list {
+      display: grid;
+      gap: 10px;
+    }
+    .saved-item {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #f8fafc;
+    }
+    .saved-meta strong {
+      display: block;
+      font-size: 0.94rem;
+    }
+    .saved-meta .sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .saved-meta code {
+      font-size: 0.78rem;
+      background: #e2e8f0;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .saved-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .empty-state {
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding: 16px;
+      text-align: center;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
     }
     details {
       width: 100%;
@@ -309,8 +405,8 @@
       margin: 8px 0 0;
     }
     .error {
-      color: #dc2626;
-      font-size: 0.86rem;
+      color: var(--danger);
+      font-size: 0.84rem;
       margin-top: 10px;
       display: none;
     }
@@ -364,7 +460,7 @@
 
         <div class="field hidden" id="hostedUrlField">
           <label for="hostedUrl">Hosted .vcf File URL</label>
-          <input id="hostedUrl" name="hostedUrl" placeholder="https://yourdomain.com/contact.vcf" value="https://example.com/contact.vcf" />
+          <input id="hostedUrl" name="hostedUrl" placeholder="https://yourdomain.com/c/kuldeep.vcf" />
         </div>
 
         <div class="section-title">Primary Details</div>
@@ -465,12 +561,38 @@
           <button type="button" id="dlSvg">Download SVG</button>
           <button type="button" id="dlVcf">Download .vcf</button>
         </div>
+
+        <div class="host-box">
+          <label for="slugInput">Auto-Host URL Slug (optional)</label>
+          <div class="host-inline">
+            <input id="slugInput" placeholder="e.g. kuldeep (auto from name)" />
+            <button type="button" class="success" id="saveHostBtn">Save &amp; Auto-Host .vcf</button>
+          </div>
+          <p class="avatar-note" id="hostResultNote">Saves your .vcf (with photo avatar) to a live URL and updates the QR code automatically.</p>
+        </div>
+
         <div class="error" id="errorBox"></div>
 
         <details>
           <summary>View QR &amp; .vcf payload</summary>
           <pre id="vcardPreview"></pre>
         </details>
+      </div>
+    </div>
+
+    <div class="panel saved-panel">
+      <div class="saved-header">
+        <div>
+          <h2>Saved Auto-Hosted .vcf Contacts</h2>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="badge" id="storageBadge" style="margin:0;">Checking storage...</span>
+          <button type="button" id="refreshListBtn">Refresh</button>
+        </div>
+      </div>
+      <div class="warn-banner" id="storageWarn"></div>
+      <div class="saved-list" id="savedList">
+        <div class="empty-state">Loading saved contacts...</div>
       </div>
     </div>
   </div>
@@ -492,11 +614,26 @@
     const photoBanner = document.getElementById('photoBanner');
     const qrHint = document.getElementById('qrHint');
     const eclSelect = document.getElementById('ecl');
+    const slugInput = document.getElementById('slugInput');
+    const saveHostBtn = document.getElementById('saveHostBtn');
+    const hostResultNote = document.getElementById('hostResultNote');
+    const savedList = document.getElementById('savedList');
+    const storageBadge = document.getElementById('storageBadge');
+    const storageWarn = document.getElementById('storageWarn');
+    const refreshListBtn = document.getElementById('refreshListBtn');
 
     let currentMode = 'direct';
     let photoDataUrl = '';
     let latest = { vcard: '', svg: '', qrPayload: '', errorCorrectionLevel: 'M' };
     let debounceTimer;
+
+    function setMode(mode) {
+      currentMode = mode;
+      document.querySelectorAll('.mode-tab').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+      hostedUrlField.classList.toggle('hidden', currentMode !== 'hosted');
+    }
 
     function cropAndCompressImage(file) {
       return new Promise((resolve, reject) => {
@@ -523,27 +660,32 @@
       });
     }
 
+    function getContactPayload() {
+      const data = new FormData(form);
+      return {
+        firstName: data.get('firstName'),
+        lastName: data.get('lastName'),
+        company: data.get('company'),
+        title: data.get('title'),
+        email: data.get('email'),
+        website: data.get('website'),
+        phone: data.get('phone'),
+        workPhone: data.get('workPhone'),
+        street: data.get('street'),
+        city: data.get('city'),
+        country: data.get('country'),
+        note: data.get('note'),
+        photoBase64: photoDataUrl,
+        photoType: 'JPEG',
+      };
+    }
+
     function getPayload() {
       const data = new FormData(form);
       return {
         mode: currentMode,
         hostedUrl: hostedUrlInput.value,
-        contact: {
-          firstName: data.get('firstName'),
-          lastName: data.get('lastName'),
-          company: data.get('company'),
-          title: data.get('title'),
-          email: data.get('email'),
-          website: data.get('website'),
-          phone: data.get('phone'),
-          workPhone: data.get('workPhone'),
-          street: data.get('street'),
-          city: data.get('city'),
-          country: data.get('country'),
-          note: data.get('note'),
-          photoBase64: photoDataUrl,
-          photoType: 'JPEG',
-        },
+        contact: getContactPayload(),
         options: {
           dark: data.get('dark'),
           light: data.get('light'),
@@ -582,12 +724,12 @@
           photoBanner.style.display = 'block';
           if (json.mode === 'hosted') {
             photoBanner.textContent =
-              'Hosted mode ready: Download the .vcf (includes your photo avatar), upload it to the URL above, and scanning this QR will populate the contact WITH your photo.';
+              'Hosted mode active: Scanning this QR opens your hosted .vcf and populates the contact WITH your photo avatar.';
             qrHint.textContent = 'Scanning opens your hosted .vcf URL and imports all fields including your photo avatar.';
           } else {
             photoBanner.textContent =
-              'Avatar added! It appears on the QR center and inside the .vcf download. To auto-populate the photo in Contacts on scan, switch to "Hosted .vcf URL QR".';
-            qrHint.textContent = 'Point your phone camera at the QR code to test. Your Contacts app will open with text fields pre-filled.';
+              'Avatar ready! Click "Save & Auto-Host .vcf" below to host this contact online so scanning populates the photo on phones.';
+            qrHint.textContent = 'Point your phone camera at the QR code to test text fields, or click Save & Auto-Host for photo import.';
           }
         } else {
           photoBanner.style.display = 'none';
@@ -598,6 +740,132 @@
         errorBox.style.display = 'block';
       }
     }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function loadSavedContacts() {
+      try {
+        const res = await fetch('/api/vcfs');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load contacts');
+
+        const labels = {
+          blob: 'Vercel Blob (Cloud)',
+          local: 'Local File Store (.data/vcfs)',
+          unconfigured: 'Vercel Storage Not Connected',
+        };
+        storageBadge.textContent = labels[data.storageMode] || data.storageMode;
+
+        if (data.configured === false) {
+          storageWarn.style.display = 'block';
+          storageWarn.innerHTML =
+            '<strong>One-time Vercel setup needed for Auto-Host / List / Delete:</strong> In Vercel Dashboard → <strong>Storage</strong> → <strong>Create Database</strong> → <strong>Blob</strong> → <strong>Connect to Project</strong>, then <strong>Redeploy</strong>.';
+        } else {
+          storageWarn.style.display = 'none';
+        }
+
+        if (!data.items || data.items.length === 0) {
+          savedList.innerHTML = '<div class="empty-state">No saved hosted .vcf contacts yet. Click <strong>Save &amp; Auto-Host .vcf</strong> above to create one.</div>';
+          return;
+        }
+
+        savedList.innerHTML = data.items
+          .map((item) => {
+            const fullUrl = `${window.location.origin}${item.pathname}`;
+            const title = item.name || item.company || item.slug;
+            const subParts = [
+              item.company && item.company !== title ? item.company : '',
+              item.email || '',
+              item.phone || '',
+              item.hasPhoto ? 'Photo included' : 'No photo',
+              `${Math.max(1, Math.round(item.size / 1024))} KB`,
+            ].filter(Boolean);
+
+            return `
+              <div class="saved-item">
+                <div class="saved-meta">
+                  <strong>${escapeHtml(title)}</strong>
+                  <div class="sub">${escapeHtml(subParts.join(' · '))}</div>
+                  <div class="sub" style="margin-top:4px;"><code>${escapeHtml(fullUrl)}</code></div>
+                </div>
+                <div class="saved-actions">
+                  <button type="button" class="primary" data-use-url="${escapeHtml(fullUrl)}">Use in QR</button>
+                  <a class="link-btn" href="${escapeHtml(item.pathname)}" target="_blank" rel="noopener">Open .vcf</a>
+                  <button type="button" class="danger" data-delete-slug="${escapeHtml(item.slug)}">Delete</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      } catch (err) {
+        savedList.innerHTML = `<div class="empty-state" style="color:#dc2626;">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    saveHostBtn.addEventListener('click', async () => {
+      saveHostBtn.disabled = true;
+      errorBox.style.display = 'none';
+      try {
+        const res = await fetch('/api/vcfs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            slug: slugInput.value,
+            contact: getContactPayload(),
+          }),
+        });
+        const saved = await res.json();
+        if (!res.ok) throw new Error(saved.error || 'Failed to save .vcf');
+
+        const fullUrl = `${window.location.origin}${saved.pathname}`;
+        hostedUrlInput.value = fullUrl;
+        slugInput.value = saved.slug;
+        setMode('hosted');
+        hostResultNote.textContent = `Hosted live at ${fullUrl}`;
+        await refreshQR();
+        await loadSavedContacts();
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.style.display = 'block';
+      } finally {
+        saveHostBtn.disabled = false;
+      }
+    });
+
+    savedList.addEventListener('click', async (e) => {
+      const useBtn = e.target.closest('[data-use-url]');
+      if (useBtn) {
+        hostedUrlInput.value = useBtn.dataset.useUrl;
+        setMode('hosted');
+        await refreshQR();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-delete-slug]');
+      if (delBtn) {
+        const slug = delBtn.dataset.deleteSlug;
+        delBtn.disabled = true;
+        try {
+          const res = await fetch(`/api/vcfs?slug=${encodeURIComponent(slug)}`, { method: 'DELETE' });
+          const json = await res.json();
+          if (!res.ok) throw new Error(json.error || 'Delete failed');
+          await loadSavedContacts();
+        } catch (err) {
+          errorBox.textContent = err.message;
+          errorBox.style.display = 'block';
+          delBtn.disabled = false;
+        }
+      }
+    });
+
+    refreshListBtn.addEventListener('click', loadSavedContacts);
 
     function downloadFile(filename, href) {
       const a = document.createElement('a');
@@ -632,10 +900,10 @@
 
     document.querySelectorAll('.mode-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.mode-tab').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentMode = btn.dataset.mode;
-        hostedUrlField.classList.toggle('hidden', currentMode !== 'hosted');
+        setMode(btn.dataset.mode);
+        if (currentMode === 'hosted' && !hostedUrlInput.value.trim()) {
+          hostedUrlInput.value = `${window.location.origin}/contact.vcf`;
+        }
         refreshQR();
       });
     });
@@ -696,6 +964,7 @@
     });
 
     refreshQR();
+    loadSavedContacts();
   </script>
 </body>
 </html>
