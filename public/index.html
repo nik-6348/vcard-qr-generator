@@ -52,9 +52,10 @@
     }
 
     .shell {
-      max-width: 1120px;
+      width: 100%;
+      max-width: 1320px;
       margin: 0 auto;
-      padding: 16px 22px;
+      padding: 20px 32px;
     }
 
     .topbar {
@@ -127,8 +128,8 @@
 
     .workspace {
       display: grid;
-      grid-template-columns: 1.32fr 0.88fr;
-      gap: 20px;
+      grid-template-columns: 1.38fr 0.88fr;
+      gap: 26px;
       align-items: stretch;
       perspective: 1200px;
     }
@@ -141,7 +142,7 @@
       background: linear-gradient(165deg, #ffffff 0%, #f8faff 100%);
       border: 1px solid rgba(255, 255, 255, 0.9);
       border-radius: var(--radius-lg);
-      padding: 18px 22px;
+      padding: 22px 26px;
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 1),
         0 2px 0 #cbd5e1,
@@ -199,11 +200,11 @@
 
     input {
       width: 100%;
-      padding: 8px 11px;
+      padding: 9px 13px;
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
       font: inherit;
-      font-size: 0.88rem;
+      font-size: 0.9rem;
       color: var(--text);
       background: #f8fafc;
       box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.04);
@@ -274,9 +275,9 @@
     }
 
     .qr-stage {
-      width: 244px;
-      height: 244px;
-      padding: 15px;
+      width: 266px;
+      height: 266px;
+      padding: 16px;
       border-radius: 22px;
       background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
       border: 1px solid #e2e8f0;
@@ -365,6 +366,37 @@
         inset 0 1px 0 rgba(255, 255, 255, 0.35),
         0 1px 0 #1e3a8a,
         0 4px 8px -4px rgba(37, 99, 235, 0.45);
+    }
+
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-demo {
+      border: 1px solid #bfdbfe;
+      background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+      color: #1d4ed8;
+      padding: 4px 11px;
+      font: inherit;
+      font-size: 0.76rem;
+      font-weight: 700;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow:
+        inset 0 1px 0 #fff,
+        0 2px 0 #bfdbfe;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.15s ease;
+    }
+
+    .btn-demo:hover {
+      background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%);
+    }
+
+    .btn-demo:active {
+      transform: translateY(2px);
+      box-shadow: none;
     }
 
     .btn-ghost {
@@ -467,7 +499,10 @@
       <form id="contactForm" class="card-3d" autocomplete="off">
         <div class="section-head">
           <h2 class="section-title">Identity</h2>
-          <button type="button" class="btn-ghost" id="clearBtn">Clear all</button>
+          <div class="head-actions">
+            <button type="button" class="btn-demo" id="demoBtn">Try Demo</button>
+            <button type="button" class="btn-ghost" id="clearBtn">Clear all</button>
+          </div>
         </div>
 
         <div class="row">
@@ -699,6 +734,27 @@
     });
     modalBackdrop.addEventListener('click', (e) => {
       if (e.target === modalBackdrop) modalBackdrop.classList.remove('open');
+    });
+
+    const DEMO_CONTACT = {
+      firstName: 'Nikhil',
+      lastName: 'Rajput',
+      company: 'Nik6348',
+      title: 'Forward Deployed Engineer',
+      phone: '+91 7049496534',
+      workPhone: '+91 11 4000 0000',
+      email: 'dev@nik6348.in',
+      website: 'https://nik6348.in',
+      address: 'Harda, Madhya Pradesh 461331, India',
+      note: "Let's connect",
+    };
+
+    document.getElementById('demoBtn').addEventListener('click', () => {
+      for (const [key, val] of Object.entries(DEMO_CONTACT)) {
+        const input = form.elements.namedItem(key);
+        if (input) input.value = val;
+      }
+      refreshQR();
     });
 
     document.getElementById('clearBtn').addEventListener('click', () => {
