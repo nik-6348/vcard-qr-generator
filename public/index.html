@@ -467,7 +467,7 @@
         <div class="row">
           <div class="field">
             <label for="firstName">First Name</label>
-            <input id="firstName" name="firstName" placeholder="e.g. Kuldeep" value="Kuldeep" />
+            <input id="firstName" name="firstName" placeholder="e.g. Kuldeep" />
           </div>
           <div class="field">
             <label for="lastName">Last Name</label>
@@ -478,7 +478,7 @@
         <div class="row">
           <div class="field">
             <label for="company">Company Name</label>
-            <input id="company" name="company" placeholder="e.g. Acme Studio" value="Acme Studio" />
+            <input id="company" name="company" placeholder="e.g. Acme Studio" />
           </div>
           <div class="field">
             <label for="title">Job Title</label>
@@ -489,18 +489,18 @@
         <div class="row">
           <div class="field">
             <label for="email">Email ID</label>
-            <input id="email" name="email" type="email" placeholder="hello@company.com" value="hello@acmestudio.com" />
+            <input id="email" name="email" type="email" placeholder="hello@company.com" />
           </div>
           <div class="field">
             <label for="website">Website</label>
-            <input id="website" name="website" placeholder="https://acmestudio.com" value="https://acmestudio.com" />
+            <input id="website" name="website" placeholder="https://company.com" />
           </div>
         </div>
 
         <div class="row">
           <div class="field">
             <label for="phone">Mobile Phone</label>
-            <input id="phone" name="phone" type="tel" placeholder="+91 98765 43210" value="+91 98765 43210" />
+            <input id="phone" name="phone" type="tel" placeholder="+91 98765 43210" />
           </div>
           <div class="field">
             <label for="workPhone">Work Phone (Optional)</label>
@@ -696,13 +696,45 @@
       };
     }
 
+    function hasContactInput(contact) {
+      return [
+        contact.firstName,
+        contact.lastName,
+        contact.company,
+        contact.email,
+        contact.website,
+        contact.phone,
+        contact.workPhone,
+      ].some((v) => String(v || '').trim().length > 0);
+    }
+
     async function refreshQR() {
       try {
         errorBox.style.display = 'none';
+        const payload = getPayload();
+
+        if (payload.mode === 'direct' && !hasContactInput(payload.contact)) {
+          latest = { vcard: '', svg: '', qrPayload: '', errorCorrectionLevel: 'M' };
+          qrFrame.innerHTML = '<span style="color:#94a3b8;font-size:0.86rem;padding:16px;">Fill in Name, Company, Email, Website, or Phone to generate your QR code.</span>';
+          sizeBadge.textContent = 'vCard 3.0 · Waiting for details';
+          vcardPreview.textContent = '';
+          photoBanner.style.display = 'none';
+          return;
+        }
+
+        if (payload.mode === 'hosted' && !String(payload.hostedUrl || '').trim()) {
+          latest = { vcard: '', svg: '', qrPayload: '', errorCorrectionLevel: 'M' };
+          qrFrame.innerHTML = '<span style="color:#94a3b8;font-size:0.86rem;padding:16px;">Enter a Hosted .vcf URL or click "Save & Auto-Host .vcf" below.</span>';
+          sizeBadge.textContent = 'Hosted URL · Waiting for URL';
+          vcardPreview.textContent = '';
+          photoBanner.style.display = 'none';
+          return;
+        }
+
         const res = await fetch('/api/qr', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(getPayload()),
+          body: JSON.stringify(payload),
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || 'Error generating QR');
@@ -901,9 +933,6 @@
     document.querySelectorAll('.mode-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
         setMode(btn.dataset.mode);
-        if (currentMode === 'hosted' && !hostedUrlInput.value.trim()) {
-          hostedUrlInput.value = `${window.location.origin}/contact.vcf`;
-        }
         refreshQR();
       });
     });
@@ -936,14 +965,21 @@
     showCenterAvatarEl.addEventListener('change', refreshQR);
     avatarShapeEl.addEventListener('change', refreshQR);
 
+    function ensureQrReady() {
+      if (latest.svg) return true;
+      errorBox.textContent = 'Enter at least one contact detail (or Hosted .vcf URL) first.';
+      errorBox.style.display = 'block';
+      return false;
+    }
+
     document.getElementById('dlPng').addEventListener('click', async () => {
-      if (!latest.svg) return;
+      if (!ensureQrReady()) return;
       const pngUrl = await svgToPngDataUrl(latest.svg, 1024);
       downloadFile('contact-qr.png', pngUrl);
     });
 
     document.getElementById('dlSvg').addEventListener('click', () => {
-      if (!latest.svg) return;
+      if (!ensureQrReady()) return;
       const blob = new Blob([latest.svg], { type: 'image/svg+xml' });
       const url = URL.createObjectURL(blob);
       downloadFile('contact-qr.svg', url);
@@ -951,7 +987,11 @@
     });
 
     document.getElementById('dlVcf').addEventListener('click', () => {
-      if (!latest.vcard) return;
+      if (!latest.vcard) {
+        errorBox.textContent = 'Enter at least one contact detail first.';
+        errorBox.style.display = 'block';
+        return;
+      }
       const blob = new Blob([latest.vcard], { type: 'text/vcard' });
       const url = URL.createObjectURL(blob);
       downloadFile('contact.vcf', url);
