@@ -1,7 +1,7 @@
 {
   "name": "vcard-qr-generator",
   "version": "1.0.0",
-  "description": "vCard 3.0 QR code generator with photo avatar and auto-hosted .vcf support",
+  "description": "Instant offline vCard 3.0 QR code generator",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -13,7 +13,6 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "@vercel/blob": "^2.9.0",
     "qrcode": "^1.5.4"
   }
 }

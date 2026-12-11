@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const QRCode = require('qrcode');
-const { buildVCard, normalizeWebsite } = require('./vcard');
+const { buildVCard } = require('./vcard');
 
 function parseArgs(argv) {
   const args = {};
@@ -25,21 +25,12 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     console.log(
-      'Usage: node generate.js --first "First" --last "Last" --company "Acme" --title "CEO" --phone "+919876543210" --email "hi@acme.com" --website "https://acme.com" [--photo avatar.jpg] [--hosted-url https://acme.com/contact.vcf] [--vcf-out contact.vcf] --out qr.png'
+      'Usage: node generate.js --first "First" --last "Last" --company "Acme" --title "CEO" --phone "+919876543210" --email "hi@acme.com" --website "https://acme.com" --address "123 Business Park, Mumbai" --out contact-qr.png'
     );
     process.exit(0);
   }
 
-  let photoBase64 = '';
-  let photoType = 'JPEG';
-  if (args.photo) {
-    const photoPath = path.resolve(args.photo);
-    const buf = fs.readFileSync(photoPath);
-    photoBase64 = buf.toString('base64');
-    photoType = path.extname(photoPath).toLowerCase() === '.png' ? 'PNG' : 'JPEG';
-  }
-
-  const contact = {
+  const vcard = buildVCard({
     firstName: args.first,
     lastName: args.last,
     company: args.company,
@@ -48,38 +39,23 @@ async function main() {
     workPhone: args.workPhone,
     email: args.email,
     website: args.website,
-    street: args.street,
-    city: args.city,
-    state: args.state,
-    postalCode: args.postalCode,
-    country: args.country,
+    address: args.address,
     note: args.note,
-    photoBase64,
-    photoType,
-  };
-
-  const vcardWithPhoto = buildVCard(contact, { includePhoto: true });
-  const vcardCompact = buildVCard(contact, { includePhoto: false });
-  const qrPayload = args['hosted-url'] ? normalizeWebsite(args['hosted-url']) : vcardCompact;
-
-  if (args['vcf-out']) {
-    const vcfPath = path.resolve(args['vcf-out']);
-    fs.writeFileSync(vcfPath, vcardWithPhoto, 'utf8');
-    console.log(`Saved .vcf (with photo if provided) to ${vcfPath}`);
-  }
+  });
 
   const outPath = path.resolve(args.out || 'contact-qr.png');
   const ext = path.extname(outPath).toLowerCase();
 
   if (ext === '.svg') {
-    const svg = await QRCode.toString(qrPayload, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 });
+    const svg = await QRCode.toString(vcard, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 });
     fs.writeFileSync(outPath, svg, 'utf8');
   } else {
-    await QRCode.toFile(outPath, qrPayload, { errorCorrectionLevel: 'M', margin: 2, width: 600 });
+    await QRCode.toFile(outPath, vcard, { errorCorrectionLevel: 'M', margin: 2, width: 640 });
   }
 
   console.log(`Saved QR code to ${outPath}`);
-  console.log(`QR payload mode: ${args['hosted-url'] ? 'hosted URL' : 'offline vCard 3.0'}`);
+  console.log('--- vCard 3.0 Payload ---');
+  console.log(vcard);
 }
 
 main().catch((err) => {
