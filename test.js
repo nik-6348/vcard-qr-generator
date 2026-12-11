@@ -154,52 +154,66 @@ test('vcf-store blob mode and unconfigured Vercel mode behave properly', async (
     code: 'STORAGE_NOT_CONFIGURED',
   });
 
-  const memoryBlobs = new Map();
-  const mockBlobClient = {
-    async put(pathname, content) {
-      const url = `https://blob.test/${pathname}`;
-      memoryBlobs.set(pathname, { pathname, url, size: content.length, uploadedAt: new Date().toISOString(), content });
-      return { url, pathname };
-    },
-    async list() {
-      return { blobs: Array.from(memoryBlobs.values()) };
-    },
-    async head(pathname) {
-      const b = memoryBlobs.get(pathname);
-      if (!b) throw new Error('Not found');
-      return b;
-    },
-    async del(pathname) {
-      memoryBlobs.delete(pathname);
-    },
+  const createMockBlobClient = (storeAccess) => {
+    const memoryBlobs = new Map();
+    const checkAccess = (opts) => {
+      if (opts?.access !== storeAccess) {
+        throw new Error(`Vercel Blob: Cannot use ${opts?.access} access on a ${storeAccess} store.`);
+      }
+    };
+    return {
+      async put(pathname, content, opts) {
+        checkAccess(opts);
+        const url = `https://blob.test/${pathname}`;
+        memoryBlobs.set(pathname, { pathname, url, size: content.length, uploadedAt: new Date().toISOString(), content });
+        return { url, pathname };
+      },
+      async list() {
+        return { blobs: Array.from(memoryBlobs.values()) };
+      },
+      async get(pathname, opts) {
+        checkAccess(opts);
+        const b = memoryBlobs.get(pathname);
+        if (!b) return null;
+        return {
+          statusCode: 200,
+          stream: new Response(b.content).body,
+          blob: b,
+        };
+      },
+      async head(pathname) {
+        const b = memoryBlobs.get(pathname);
+        if (!b) throw new Error('Not found');
+        return b;
+      },
+      async del(pathname) {
+        memoryBlobs.delete(pathname);
+      },
+    };
   };
-  const mockFetch = async (url) => {
-    const found = Array.from(memoryBlobs.values()).find((b) => b.url === url);
-    if (!found) return { ok: false, status: 404, async text() { return ''; } };
-    return { ok: true, status: 200, async text() { return found.content; } };
-  };
 
-  const blobStore = createVcfStore({
-    env: { VERCEL: '1', BLOB_READ_WRITE_TOKEN: 'tok' },
-    blobClient: mockBlobClient,
-    fetchImpl: mockFetch,
-  });
+  for (const storeAccess of ['private', 'public']) {
+    const blobStore = createVcfStore({
+      env: { VERCEL: '1', BLOB_READ_WRITE_TOKEN: 'tok' },
+      blobClient: createMockBlobClient(storeAccess),
+    });
 
-  const vcfContent = buildVCard({ firstName: 'Asha', company: 'Beta Corp', photoBase64: 'data:image/jpeg;base64,AAAA' });
-  const saved = await blobStore.saveVcf({ slug: 'asha', vcfContent });
-  assert.equal(saved.storageMode, 'blob');
-  assert.equal(saved.pathname, '/c/asha.vcf');
+    const vcfContent = buildVCard({ firstName: 'Asha', company: 'Beta Corp', photoBase64: 'data:image/jpeg;base64,AAAA' });
+    const saved = await blobStore.saveVcf({ slug: 'asha', vcfContent });
+    assert.equal(saved.storageMode, 'blob');
+    assert.equal(saved.pathname, '/c/asha.vcf');
 
-  const listRes = await blobStore.listVcfs();
-  assert.equal(listRes.items.length, 1);
-  assert.equal(listRes.items[0].name, 'Asha');
-  assert.equal(listRes.items[0].hasPhoto, true);
+    const listRes = await blobStore.listVcfs();
+    assert.equal(listRes.items.length, 1);
+    assert.equal(listRes.items[0].name, 'Asha');
+    assert.equal(listRes.items[0].hasPhoto, true);
 
-  const got = await blobStore.getVcf('asha');
-  assert.match(got.content, /ORG:Beta Corp/);
+    const got = await blobStore.getVcf('asha');
+    assert.match(got.content, /ORG:Beta Corp/);
 
-  await blobStore.deleteVcf('asha');
-  assert.equal((await blobStore.listVcfs()).items.length, 0);
+    await blobStore.deleteVcf('asha');
+    assert.equal((await blobStore.listVcfs()).items.length, 0);
+  }
 });
 
 test('server handles /, /api/qr, /api/vcfs save/list/delete, and /c/:slug.vcf', async () => {

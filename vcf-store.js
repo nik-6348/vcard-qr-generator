@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { put, list, del, head } = require('@vercel/blob');
+const { put, list, del, head, get } = require('@vercel/blob');
 
 const BLOB_PREFIX = 'vcfs/';
 const DEFAULT_LOCAL_DIR = path.join(__dirname, '.data', 'vcfs');
@@ -59,13 +59,58 @@ function createStorageNotConfiguredError() {
   return err;
 }
 
+function isAccessMismatchError(err) {
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    msg.includes('private store') ||
+    msg.includes('public store') ||
+    msg.includes('cannot use public access') ||
+    msg.includes('cannot use private access')
+  );
+}
+
+async function streamToText(stream) {
+  if (!stream) return '';
+  return new Response(stream).text();
+}
+
 function createVcfStore({
   env = process.env,
   localDir = DEFAULT_LOCAL_DIR,
-  blobClient = { put, list, del, head },
+  blobClient = { put, list, del, head, get },
   fetchImpl = globalThis.fetch,
 } = {}) {
   const mode = getStorageMode(env);
+  let detectedBlobAccess = env.BLOB_ACCESS === 'public' ? 'public' : 'private';
+
+  async function withBlobAccessRetry(fn) {
+    try {
+      return await fn(detectedBlobAccess);
+    } catch (err) {
+      if (!isAccessMismatchError(err)) throw err;
+      const fallbackAccess = detectedBlobAccess === 'private' ? 'public' : 'private';
+      const result = await fn(fallbackAccess);
+      detectedBlobAccess = fallbackAccess;
+      return result;
+    }
+  }
+
+  async function readBlobText(pathname, fallbackUrl) {
+    if (typeof blobClient.get === 'function') {
+      const result = await withBlobAccessRetry((access) =>
+        blobClient.get(pathname, { access, useCache: false })
+      );
+      if (!result || result.statusCode === 304) return null;
+      return streamToText(result.stream);
+    }
+
+    if (fallbackUrl) {
+      const resp = await fetchImpl(fallbackUrl);
+      if (!resp.ok) return null;
+      return resp.text();
+    }
+    return null;
+  }
 
   function ensureLocalDir() {
     fs.mkdirSync(localDir, { recursive: true });
@@ -85,12 +130,14 @@ function createVcfStore({
     }
 
     if (mode === 'blob') {
-      const blob = await blobClient.put(`${BLOB_PREFIX}${cleanSlug}.vcf`, vcfContent, {
-        access: 'public',
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        contentType: 'text/vcard; charset=utf-8',
-      });
+      const blob = await withBlobAccessRetry((access) =>
+        blobClient.put(`${BLOB_PREFIX}${cleanSlug}.vcf`, vcfContent, {
+          access,
+          addRandomSuffix: false,
+          allowOverwrite: true,
+          contentType: 'text/vcard; charset=utf-8',
+        })
+      );
       return {
         slug: cleanSlug,
         pathname,
@@ -132,13 +179,12 @@ function createVcfStore({
           const slug = path.basename(b.pathname, '.vcf');
           let summary = { name: slug, company: '', phone: '', email: '', website: '', hasPhoto: false };
           try {
-            const resp = await fetchImpl(b.url, { headers: { Range: 'bytes=0-4095' } });
-            if (resp.ok || resp.status === 206) {
-              const snippet = await resp.text();
-              summary = parseVCardSummary(snippet);
+            const content = await readBlobText(b.pathname, b.url);
+            if (content) {
+              summary = parseVCardSummary(content);
             }
           } catch {
-            // Keep minimal listing if snippet fetch fails
+            // Keep minimal listing if blob read fails
           }
           return {
             slug,
@@ -186,13 +232,9 @@ function createVcfStore({
     if (mode === 'blob') {
       const blobPath = `${BLOB_PREFIX}${cleanSlug}.vcf`;
       try {
-        const meta = await blobClient.head(blobPath);
-        const resp = await fetchImpl(meta.url);
-        if (!resp.ok) return null;
-        return {
-          slug: cleanSlug,
-          content: await resp.text(),
-        };
+        const content = await readBlobText(blobPath);
+        if (!content) return null;
+        return { slug: cleanSlug, content };
       } catch {
         return null;
       }
